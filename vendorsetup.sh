@@ -42,7 +42,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export LC_ALL="C"
               export FOX_MANIFEST_VER="12.1"
               export ALLOW_MISSING_DEPENDENCIES=true
-              export OF_TARGET_DEVICES="pissarro,pissarroin,pissarroinpro,pissarropro"
+              export FOX_TARGET_DEVICES="pissarro,pissarroin,pissarroinpro,pissarropro"
               export TARGET_DEVICE_ALT="pissarroin,pissarroinpro,pissarropro"
               export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER="1"
 
@@ -82,6 +82,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export OF_QUICK_BACKUP_LIST="/boot;/data;"
 
         # screen settings
+              export OF_SCREEN_H=2400
               export OF_STATUS_INDENT_LEFT=48
               export OF_STATUS_INDENT_RIGHT=48
               export OF_HIDE_NOTCH=1
@@ -90,7 +91,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
         #Partitions
               export FOX_RECOVERY_SYSTEM_PARTITION="/dev/block/mapper/system"
               export FOX_RECOVERY_VENDOR_PARTITION="/dev/block/mapper/vendor"
-              export OF_VIRTUAL_AB_DEVICE="1"
+              export FOX_VIRTUAL_AB_DEVICE="1"
 
         #Features
               export FOX_ENABLE_APP_MANAGER=0
@@ -98,7 +99,8 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export OF_USE_GREEN_LED=0
 
         #Maintainer Stuff
-        export FOX_VERSION=R11.1
+            export OF_MAINTAINER="Samrth Singh" 
+            export FOX_VERSION=R11.1
 
     # run a process after formatting data to work-around MTP issues
     # export OF_RUN_POST_FORMAT_PROCESS="1"   disabling this since it causes issues with a12 decryption
