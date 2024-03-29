@@ -100,6 +100,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export OF_USE_GREEN_LED=0
 
         #Maintainer Stuff
+        	export FOX_BUILD_TYPE="Beta"
             export OF_MAINTAINER="Samrth Singh" 
             export FOX_VERSION=R11.1
 
