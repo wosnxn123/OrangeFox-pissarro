@@ -32,8 +32,6 @@ on init
 
 on fs
     install_keyring
-    wait /dev/block/platform/soc/${ro.boot.bootdevice}
-    symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
     
 service mtk.plpath.utils.link /system/bin/mtk_plpath_utils
     class main
