@@ -16,3 +16,4 @@ Supported Variants
     Xiaomi Mi 11i/ 11i Hypercharge
     Redmi Note 11 Pro/Pro+ 5G
 
+Kernel - Extracted from MIUI V14.0.6.0.TKTINXM 
