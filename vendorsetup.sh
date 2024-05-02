@@ -98,6 +98,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export FOX_ENABLE_APP_MANAGER=0
               export FOX_DELETE_AROMAFM="1"
               export OF_USE_GREEN_LED=0
+              export OF_NO_SPLASH_CHANGE=1
 
         #Maintainer Stuff
         	export FOX_BUILD_TYPE="Beta"
