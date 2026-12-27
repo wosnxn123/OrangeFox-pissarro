@@ -77,11 +77,12 @@ jobs:
           FOX_BUILD_DEVICE: pissarro
         run: |
           cd "$FOX_ROOT"
-          # Android's shell functions probe optional tools with nonzero statuses.
+          # fox_12.1 returns the status of a final, optional VTS file probe.
           set +e
-          source build/envsetup.sh || exit 1
+          source build/envsetup.sh
+          [[ "$FOX_MANIFEST_ROOT" == "$FOX_ROOT" && "$FOX_BUILD_TYPE" == Unofficial ]] || exit 1
           lunch twrp_pissarro-eng || exit 1
-          mka bootimage -j"$(nproc)" || exit 1
+          mka bootimage -j"$(nproc)"
 
       - name: Verify stock kernel, DTB, installer and embedded image
         run: |
