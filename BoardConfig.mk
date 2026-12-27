@@ -119,6 +119,14 @@ TARGET_NO_RECOVERY := true
 BOARD_USES_RECOVERY_AS_BOOT := true
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 
+# OrangeFox stages all three services. Keep the 1.2 server, its inherited
+# interfaces and the MTK implementation; manifest.xml already declares 1.2.
+BOARD_RECOVERY_IMAGE_PREPARE = cd "$(TARGET_RECOVERY_ROOT_OUT)" && rm -f \
+    system/bin/android.hardware.boot@1.[01]-service \
+    system/etc/init/android.hardware.boot@1.[01]-service.rc \
+    system/lib64/hw/android.hardware.boot@1.0-impl-1.2.so \
+    vendor/etc/vintf/manifest/android.hardware.boot@1.[12].xml
+
 # System as Root
 BOARD_SUPPRESS_SECURE_ERASE := true
 

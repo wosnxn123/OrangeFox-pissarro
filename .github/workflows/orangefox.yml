@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish verified images as a GitHub prerelease
+        description: Publish verified images as the latest GitHub release
         type: boolean
         default: true
 
@@ -84,14 +84,14 @@ jobs:
           lunch twrp_pissarro-eng || exit 1
           mka bootimage -j"$(nproc)"
 
-      - name: Verify stock kernel, DTB, installer and embedded image
+      - name: Verify stock kernel, DTB, Boot HAL, installer and embedded image
         run: |
           out="$FOX_ROOT/out/target/product/pissarro"
           packages=("$out"/OrangeFox-*-Unofficial-pissarro.zip)
           test "${#packages[@]}" -eq 1
           package=${packages[0]}
           image=${package%.zip}.img
-          python3 scripts/boot.py verify "$image"
+          python3 scripts/boot.py verify-recovery "$image"
           unzip -tq "$package"
           unzip -Z1 "$package" | grep -Fx META-INF/com/google/android/update-binary
           unzip -p "$package" recovery.img | cmp - "$image"
@@ -118,7 +118,7 @@ jobs:
         with:
           name: OrangeFox-pissarro
           path: dist
-      - name: Publish unofficial prerelease
+      - name: Publish unofficial build as latest release
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,8 +126,17 @@ jobs:
           sha256sum --check SHA256SUMS
           packages=(OrangeFox-*-Unofficial-pissarro.zip)
           title=${packages[0]%.zip}
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          **Redmi Note 11 Pro 国行（pissarro / MT6877）专用，非 OrangeFox 官方版本。**
+
+          - 修复 Boot HAL 实现冲突及缺少 `libmtk_bsg.so` 导致的启动阻塞。只运行 MTK 1.2，兼容 1.0、1.1、1.2 接口。锁屏手势和图案解密不变。
+          - 实机内存验证：服务已启动，能读取槽位与快照状态，界面已越过 Logo。完整镜像的冷启动、重复进入 Recovery 和解密仍需实测。
+          - IMG 使用国行 `V816.0.24.0.TKTCNXM` 内核和 DTB，与 ZIP 中的 `recovery.img` 一致。下载后请核对 `SHA256SUMS`。
+
+          **刷写风险：** 本机没有独立 recovery 分区。ZIP 仅供兼容的自定义 Recovery 安装，会重打包并写回 `boot_a` 和 `boot_b`，可能移除 root。IMG 直接写入 boot 会替换内核，可能无法启动。请先备份两槽 boot 和个人数据，准备恢复方案；不要把同一个 IMG 刷入两槽。详见仓库 README。
+          EOF
           gh release create "pissarro-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "$title · #$GITHUB_RUN_NUMBER" \
-            --notes "仅限 Redmi Note 11 Pro 国行（pissarro / MT6877）。非官方、未实机验证。基于国行 V816.0.24.0.TKTCNXM 的内核与 DTB。IMG 与 ZIP 中的 recovery.img 一致。Virtual A/B，Recovery 位于 boot，直接覆盖 boot 可能导致系统无法启动；请先备份匹配当前系统的 boot 和数据，勿双槽刷入。ZIP 仅供兼容的自定义 Recovery 安装。详见仓库 README。" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "$title.img" "$title.zip" SHA256SUMS sources.txt
