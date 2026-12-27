@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish verified images as the latest GitHub release
+        description: 校验通过后发布为 Latest（仅 main）
         type: boolean
         default: true
 
@@ -19,6 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     defaults:
       run:
         shell: bash
@@ -27,78 +29,42 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Prepare hosted Android build machine
+      - name: Prepare Ubuntu and swap
         run: |
-          # Leave space for the Android checkout, intermediates and swap.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
-          sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache curl flex g++-multilib gawk gcc-multilib \
-            git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32z1-dev \
-            libelf-dev liblz4-dev liblzma-dev libncurses-dev libncurses5 libssl-dev \
-            libxml2-dev libxml2-utils lz4 lzop patch patchelf pngcrush python-is-python3 \
-            rsync schedtool squashfs-tools unzip uuid-runtime xsltproc zip zlib1g-dev zstd
           sudo fallocate -l 8G /swap-fox
           sudo chmod 600 /swap-fox
           sudo mkswap /swap-fox
           sudo swapon /swap-fox
-          mkdir -p "$HOME/bin"
-          curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
-          chmod +x "$HOME/bin/repo"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-          git config --global user.name github-actions
-          git config --global user.email 41898282+github-actions[bot]@users.noreply.github.com
-          echo "FOX_ROOT=$RUNNER_TEMP/fox_12.1" >> "$GITHUB_ENV"
-          df -h "$RUNNER_TEMP"
-          free -h
+          sudo bash scripts/build.sh prepare
 
-      - name: Sync OrangeFox and record sources
-        run: |
-          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$RUNNER_TEMP/sync"
-          cd "$RUNNER_TEMP/sync"
-          ./orangefox_sync.sh --branch 12.1 --path "$FOX_ROOT"
-          cd "$FOX_ROOT"
-          mkdir -p device/xiaomi/pissarro
-          git -C "$GITHUB_WORKSPACE" archive HEAD -- '*.mk' system.prop vendorsetup.sh prebuilt recovery \
-            | tar -x -C device/xiaomi/pissarro
-          {
-            echo "device/xiaomi/pissarro $GITHUB_SHA"
-            echo "stock boot SHA256 98b43551b481b22ff477774393c34a40c9df95239824eba36a21da9bafa98c3c"
-            for project in ../sync .repo/manifests bootable/recovery vendor/recovery system/update_engine system/vold external/zstd; do
-              revision=$(git -C "$project" rev-parse HEAD)
-              echo "$project $revision"
-            done
-          } | tee "$RUNNER_TEMP/sources.txt"
-          df -h .
+      - name: Sync OrangeFox and record revisions
+        run: bash scripts/build.sh sync
+
+      - name: Restore compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: fox-12.1-${{ runner.arch }}-ccache-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fox-12.1-${{ runner.arch }}-ccache-v1-
 
       - name: Build OrangeFox bootimage
-        env:
-          FOX_BUILD_DEVICE: pissarro
-        run: |
-          cd "$FOX_ROOT"
-          # fox_12.1 returns the status of a final, optional VTS file probe.
-          set +e
-          source build/envsetup.sh
-          [[ "$FOX_MANIFEST_ROOT" == "$FOX_ROOT" && "$FOX_BUILD_TYPE" == Unofficial ]] || exit 1
-          lunch twrp_pissarro-eng || exit 1
-          mka bootimage -j"$(nproc)"
+        id: compile
+        run: bash scripts/build.sh compile
 
-      - name: Verify stock kernel, DTB, Boot HAL, installer and embedded image
+      - name: Report compiler cache statistics
+        if: always() && steps.compile.outcome != 'skipped'
         run: |
-          out="$FOX_ROOT/out/target/product/pissarro"
-          packages=("$out"/OrangeFox-*-Unofficial-pissarro.zip)
-          test "${#packages[@]}" -eq 1
-          package=${packages[0]}
-          image=${package%.zip}.img
-          python3 scripts/boot.py verify-recovery "$image"
-          unzip -tq "$package"
-          unzip -Z1 "$package" | grep -Fx META-INF/com/google/android/update-binary
-          unzip -p "$package" recovery.img | cmp - "$image"
-          mkdir dist
-          cp "$package" "$image" "$RUNNER_TEMP/sources.txt" dist/
-          cd dist
-          sha256sum *.img *.zip sources.txt | tee SHA256SUMS
+          {
+            echo '### OrangeFox · pissarro'
+            echo '```text'
+            ccache --show-stats
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify boot, Boot HAL, A/B installer and ZIP
+        run: bash scripts/build.sh verify
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -106,6 +72,7 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+          compression-level: 1
 
   release:
     if: inputs.publish && github.ref == 'refs/heads/main'
