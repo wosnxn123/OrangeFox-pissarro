@@ -24,13 +24,10 @@ sync_sources() {
     # repo looks for ~/.gitconfig itself, independently of GIT_CONFIG_GLOBAL.
     export HOME="$work/home"
     mkdir -p "$HOME" "$work/bin"
-    curl -fsSL --retry 3 "${REPO_LAUNCHER:-https://storage.googleapis.com/git-repo-downloads/repo}" -o "$work/bin/repo"
+    curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$work/bin/repo"
     chmod +x "$work/bin/repo"
     git config --global user.name OrangeFox-CI
     git config --global user.email orangefox-ci@users.noreply.github.com
-    if [[ -n ${AOSP_MIRROR:-} ]]; then
-        git config --global "url.${AOSP_MIRROR}.insteadOf" https://android.googlesource.com/
-    fi
     git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$work/sync"
     (cd "$work/sync" && ./orangefox_sync.sh --branch 12.1 --path "$src")
 
@@ -54,7 +51,7 @@ compile() (
     export FOX_BUILD_DEVICE=pissarro USE_CCACHE=true CCACHE_EXEC=/usr/bin/ccache
     ccache --max-size 4G --zero-stats
     local parallelism
-    parallelism=${CNB_CPUS:-$(nproc)}
+    parallelism=$(nproc)
     echo "bootimage: -j$parallelism"
     # AOSP expects unset variables. fox_12.1 ends with an optional VTS file probe.
     set +eu

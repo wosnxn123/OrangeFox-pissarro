@@ -47,12 +47,11 @@ Get-Content .\SHA256SUMS
 
 ## 自行构建
 
-| 平台 | 入口 | 产物 |
-| :--- | :--- | :--- |
-| [GitHub Actions](https://github.com/wosnxn123/OrangeFox-pissarro/actions/workflows/orangefox.yml) | **Run workflow** → `main`。只想试编时取消 `publish` | 保留 7 天的构建产物；仅 `main` 勾选发布时更新 Latest |
-| [CNB 云原生构建](https://cnb.cool/Snowflake-2025/OrangeFox-pissarro/-/build/logs) | 在 [CNB 镜像仓库](https://cnb.cool/Snowflake-2025/OrangeFox-pissarro) 选 `main`，手动运行 [web_trigger 或 api_trigger](.cnb.yml) | 申请 64 核，校验后作为本次提交的附件保留 7 天；不更新 GitHub Release |
+1. 打开 [GitHub Actions](https://github.com/wosnxn123/OrangeFox-pissarro/actions/workflows/orangefox.yml)，选择 **Run workflow → main**。
+2. 只想试编时取消勾选 `publish`；正常构建留空 `publish_run`。
+3. 运行成功后从 **Artifacts** 下载，产物保留 7 天。仅 `main` 勾选发布时更新 [Latest](https://github.com/wosnxn123/OrangeFox-pissarro/releases/latest)。
 
-两条流水线共用 [`scripts/build.sh`](scripts/build.sh)。每次从上游同步 `fox_12.1`，执行 `lunch twrp_pissarro-eng` 和 `mka bootimage`。`fox_12.1` 是适配分支，版本号由上游决定。**只缓存最多 4 GB 的 C/C++ 编译结果**，不复用旧镜像。首次构建要填充缓存；命中率与耗时见构建日志。CNB 只手动触发，按[实际核时](https://docs.cnb.cool/zh/pricing.html)计量。
+[`scripts/build.sh`](scripts/build.sh) 从上游同步适配分支 `fox_12.1`，执行 `lunch twrp_pissarro-eng` 和 `mka bootimage`。版本号由上游决定。首次构建填充最多 4 GB 的 C/C++ 编译缓存，后续按需复用，不缓存旧镜像。命中率见运行摘要，耗时见各步骤日志。
 
 发布前检查启动头、分区大小、内核与 DTB 哈希、ramdisk 内唯一的 Boot HAL 实现和依赖、三版接口、VINTF 声明、ZIP 完整性、A/B 安装标志和内嵌镜像一致性。
 

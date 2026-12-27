@@ -1,5 +1,4 @@
 /boot.img
 /dist/
 /.ccache/
-/.build/
 __pycache__/
