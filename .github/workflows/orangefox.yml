@@ -7,6 +7,10 @@ on:
         description: 校验通过后发布为 Latest（仅 main）
         type: boolean
         default: true
+      publish_run:
+        description: 仅补发已有标签的构建，填原 Actions Run ID；正常编译留空
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -17,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: inputs.publish_run == ''
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     env:
@@ -75,22 +80,52 @@ jobs:
           compression-level: 1
 
   release:
-    if: inputs.publish && github.ref == 'refs/heads/main'
     needs: build
+    if: >-
+      !cancelled() && inputs.publish && github.ref == 'refs/heads/main' &&
+      (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.publish_run != ''))
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check original build and release tag
+        if: inputs.publish_run != ''
+        env:
+          RUN_ID: ${{ inputs.publish_run }}
+        run: |
+          [[ $RUN_ID =~ ^[0-9]+$ ]]
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          source_info=$(gh api "$run" --jq '
+            select(.path == ".github/workflows/orangefox.yml" and .event == "workflow_dispatch"
+                   and .head_branch == "main" and .status == "completed") |
+            "\(.head_sha) pissarro-\(.run_number).\(.run_attempt)"')
+          read -r sha tag <<< "$source_info"
+          [[ -n $sha && -n $tag ]]
+          [[ $(gh api "$run/jobs" --jq '.jobs[] | select(.name == "build") | .conclusion') == success ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha) == "$sha" ]]
+          echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
+          echo "BUILD_TAG=$tag" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: OrangeFox-pissarro
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.publish_run || github.run_id }}
+
       - name: Publish unofficial build as latest release
         working-directory: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check SHA256SUMS
+          grep -Fx "device/xiaomi/pissarro ${BUILD_SHA:-$GITHUB_SHA}" sources.txt
+          tag=${BUILD_TAG:-pissarro-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}}
+          target=(--target "$GITHUB_SHA")
+          if [[ -n ${BUILD_TAG:-} ]]; then
+            target=(--verify-tag)
+          fi
           packages=(OrangeFox-*-Unofficial-pissarro.zip)
           title=${packages[0]%.zip}
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
@@ -102,8 +137,7 @@ jobs:
 
           **刷写风险：** 本机没有独立 recovery 分区。ZIP 仅供兼容的自定义 Recovery 安装，会重打包并写回 `boot_a` 和 `boot_b`，可能移除 root。IMG 直接写入 boot 会替换内核，可能无法启动。请先备份两槽 boot 和个人数据，准备恢复方案；不要把同一个 IMG 刷入两槽。详见仓库 README。
           EOF
-          gh release create "pissarro-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "$title · #$GITHUB_RUN_NUMBER" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${target[@]}" --latest \
+            --title "$title · $tag" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             "$title.img" "$title.zip" SHA256SUMS sources.txt

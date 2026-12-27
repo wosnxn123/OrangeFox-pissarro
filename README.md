@@ -57,6 +57,17 @@ Get-Content .\SHA256SUMS
 发布前检查启动头、分区大小、内核与 DTB 哈希、ramdisk 内唯一的 Boot HAL 实现和依赖、三版接口、VINTF 声明、ZIP 完整性、A/B 安装标志和内嵌镜像一致性。
 
 <details>
+<summary><strong>编译成功、发布失败时如何补发？</strong></summary>
+
+正常编译请留空 `publish_run`。若构建期间 `main` 更新了工作流，GitHub 可能拒绝为旧提交创建 Release。无需重新编译或扩大流水线权限：
+
+1. 在原运行页面确认 `build` 成功，复制地址中 `/runs/` 后的数字 ID，记下构建提交、运行编号和最近一次尝试序号。
+2. 在 GitHub 上为该提交创建轻量标签 `pissarro-运行编号.尝试序号`；已存在时只核对指向，不要移动标签。
+3. 在产物过期前从 `main` 运行工作流，勾选 `publish`，将原运行 ID 填入 `publish_run`。流水线核对原构建、标签、`sources.txt` 和校验和后发布。
+
+</details>
+
+<details>
 <summary><strong>设备文件来源与本地复核</strong></summary>
 
 - [原始设备树](https://gitlab.com/OrangeFox/device/pissarro/-/tree/60a3ef6a6b2185f170705927369901ee76ccb268) · [同步工具](https://gitlab.com/OrangeFox/sync) · [Recovery](https://gitlab.com/OrangeFox/bootable/Recovery/-/tree/fox_12.1) · [vendor](https://gitlab.com/OrangeFox/vendor/recovery/-/tree/main)
