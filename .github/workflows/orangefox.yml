@@ -1,0 +1,132 @@
+name: OrangeFox for pissarro
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified images as a GitHub prerelease
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orangefox-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare hosted Android build machine
+        run: |
+          # Leave space for the Android checkout, intermediates and swap.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gawk gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32z1-dev \
+            libelf-dev liblz4-dev liblzma-dev libncurses-dev libncurses5 libssl-dev \
+            libxml2-dev libxml2-utils lz4 lzop patch patchelf pngcrush python-is-python3 \
+            rsync schedtool squashfs-tools unzip uuid-runtime xsltproc zip zlib1g-dev zstd
+          sudo fallocate -l 8G /swap-fox
+          sudo chmod 600 /swap-fox
+          sudo mkswap /swap-fox
+          sudo swapon /swap-fox
+          mkdir -p "$HOME/bin"
+          curl -fsSL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name github-actions
+          git config --global user.email 41898282+github-actions[bot]@users.noreply.github.com
+          echo "FOX_ROOT=$RUNNER_TEMP/fox_12.1" >> "$GITHUB_ENV"
+          df -h "$RUNNER_TEMP"
+          free -h
+
+      - name: Sync OrangeFox and record sources
+        run: |
+          git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$RUNNER_TEMP/sync"
+          cd "$RUNNER_TEMP/sync"
+          ./orangefox_sync.sh --branch 12.1 --path "$FOX_ROOT"
+          cd "$FOX_ROOT"
+          mkdir -p device/xiaomi/pissarro
+          git -C "$GITHUB_WORKSPACE" archive HEAD -- '*.mk' system.prop vendorsetup.sh prebuilt recovery \
+            | tar -x -C device/xiaomi/pissarro
+          {
+            echo "device/xiaomi/pissarro $GITHUB_SHA"
+            echo "stock boot SHA256 98b43551b481b22ff477774393c34a40c9df95239824eba36a21da9bafa98c3c"
+            for project in ../sync .repo/manifests bootable/recovery vendor/recovery system/update_engine system/vold external/zstd; do
+              revision=$(git -C "$project" rev-parse HEAD)
+              echo "$project $revision"
+            done
+          } | tee "$RUNNER_TEMP/sources.txt"
+          df -h .
+
+      - name: Build OrangeFox bootimage
+        env:
+          FOX_BUILD_DEVICE: pissarro
+        run: |
+          cd "$FOX_ROOT"
+          # Android's shell functions probe optional tools with nonzero statuses.
+          set +e
+          source build/envsetup.sh || exit 1
+          lunch twrp_pissarro-eng || exit 1
+          mka bootimage -j"$(nproc)" || exit 1
+
+      - name: Verify stock kernel, DTB, installer and embedded image
+        run: |
+          out="$FOX_ROOT/out/target/product/pissarro"
+          packages=("$out"/OrangeFox-*-Unofficial-pissarro.zip)
+          test "${#packages[@]}" -eq 1
+          package=${packages[0]}
+          image=${package%.zip}.img
+          python3 scripts/boot.py verify "$image"
+          unzip -tq "$package"
+          unzip -Z1 "$package" | grep -Fx META-INF/com/google/android/update-binary
+          unzip -p "$package" recovery.img | cmp - "$image"
+          mkdir dist
+          cp "$package" "$image" "$RUNNER_TEMP/sources.txt" dist/
+          cd dist
+          sha256sum *.img *.zip sources.txt | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OrangeFox-pissarro
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OrangeFox-pissarro
+          path: dist
+      - name: Publish unofficial prerelease
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS
+          packages=(OrangeFox-*-Unofficial-pissarro.zip)
+          title=${packages[0]%.zip}
+          gh release create "pissarro-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "$title · #$GITHUB_RUN_NUMBER" \
+            --notes "仅限 Redmi Note 11 Pro 国行（pissarro / MT6877）。非官方、未实机验证。基于国行 V816.0.24.0.TKTCNXM 的内核与 DTB。IMG 与 ZIP 中的 recovery.img 一致。Virtual A/B，Recovery 位于 boot，直接覆盖 boot 可能导致系统无法启动；请先备份匹配当前系统的 boot 和数据，勿双槽刷入。ZIP 仅供兼容的自定义 Recovery 安装。详见仓库 README。" \
+            "$title.img" "$title.zip" SHA256SUMS sources.txt

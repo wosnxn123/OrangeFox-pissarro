@@ -44,14 +44,12 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export ALLOW_MISSING_DEPENDENCIES=true
               export FOX_TARGET_DEVICES="pissarro,pissarroin,pissarroinpro,pissarropro"
               export TARGET_DEVICE_ALT="pissarroin,pissarroinpro,pissarropro"
-              export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER="1"
+              export OF_DEFAULT_KEYMASTER_VERSION="4.0"
 
         # Mediatek
               export FOX_RECOVERY_BOOT_PARTITION="/dev/block/by-name/boot"
 
         #Debug
-              export FOX_INSTALLER_DEBUG_MODE="1"
-              export FOX_BUILD_DEBUG_MESSAGES="1"
               export OF_IGNORE_LOGICAL_MOUNT_ERRORS="1"
 
         #Binaries
@@ -92,6 +90,7 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
         #Partitions
               export FOX_RECOVERY_SYSTEM_PARTITION="/dev/block/mapper/system"
               export FOX_RECOVERY_VENDOR_PARTITION="/dev/block/mapper/vendor"
+              export FOX_AB_DEVICE="1"
               export FOX_VIRTUAL_AB_DEVICE="1"
 
         #Features
@@ -100,10 +99,9 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
               export OF_USE_GREEN_LED=0
               export OF_NO_SPLASH_CHANGE=1
 
-        #Maintainer Stuff
-        	export FOX_BUILD_TYPE="Beta"
-            export OF_MAINTAINER="Samrth Singh" 
-            export FOX_VERSION=R11.1
+        # OrangeFox supplies the release number from the synced source.
+              export FOX_BUILD_TYPE="Unofficial"
+              export OF_MAINTAINER="wosnxn123"
 
     # run a process after formatting data to work-around MTP issues
     # export OF_RUN_POST_FORMAT_PROCESS="1"   disabling this since it causes issues with a12 decryption
